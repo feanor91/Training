@@ -97,13 +97,17 @@ class WorkoutEngine(
     private var inclineSteady = 0
     private val samples = ArrayList<Sample>()
 
+    /** Course libre : suite de (vitesse, pente, secondes) arrondies à 0,5, pour en tirer une séance réutilisable. */
+    private class Seg(val speed: Double, val incline: Double, var sec: Int)
+    private val track = ArrayList<Seg>()
+
     val running get() = _ui.value.state == WorkoutState.Running || _ui.value.state == WorkoutState.Paused
 
     fun start(name: String, steps: List<WorkoutStep>, scheduleId: Long? = null) {
         if (running || steps.isEmpty()) return
         this.scheduleId = scheduleId
         distanceBase = ftms.metrics.value.distanceM
-        integratedM = 0.0; kcalAcc = 0.0; stepsAcc = 0.0; zoneSeconds.fill(0); hrWindow.clear(); stepTick = 0; samples.clear(); speedSum = 0.0; speedN = 0; hrSum = 0; hrN = 0; hrMax = 0
+        integratedM = 0.0; kcalAcc = 0.0; stepsAcc = 0.0; zoneSeconds.fill(0); hrWindow.clear(); stepTick = 0; samples.clear(); track.clear(); speedSum = 0.0; speedN = 0; hrSum = 0; hrN = 0; hrMax = 0
         val limits = ftms.limits.value
         val fixed = steps.map { it.copy(speedKmh = limits.clampSpeed(it.speedKmh), inclinePct = limits.clampIncline(it.inclinePct)) }
         _ui.value = WorkoutUi(
@@ -246,6 +250,7 @@ class WorkoutEngine(
         kcalAcc += Calories.activeKcalPerMin(speed, incline, profile().weightKg) * profile().calorieFactor / 60.0
         stepsAcc += Calories.stepsPerSecond(speed, profile().heightCm)
         integratedM += speed / 3.6
+        if (u.isUnlimited) trackFreeRun(speed, incline)
         speedSum += speed; speedN++
         if (hr != null) { hrSum += hr; hrN++; hrMax = maxOf(hrMax, hr) }
 
@@ -363,6 +368,34 @@ class WorkoutEngine(
         }
     }
 
+    private fun trackFreeRun(speed: Double, incline: Double) {
+        if (speed < 0.5) return // arrêt ou montée en vitesse du départ
+        val s = Math.round(speed * 2) / 2.0
+        val i = Math.round(incline * 2) / 2.0
+        val last = track.lastOrNull()
+        if (last != null && last.speed == s && last.incline == i) last.sec++ else track += Seg(s, i, 1)
+    }
+
+    /** Fusionne les passages de moins de 20 s dans le palier précédent (ou suivant) et regroupe les paliers identiques. */
+    private fun trackToSteps(): List<WorkoutStep> {
+        val segs = track.map { Seg(it.speed, it.incline, it.sec) }.toMutableList()
+        var k = 0
+        while (k < segs.size && segs.size > 1) {
+            if (segs[k].sec < 20) {
+                val into = if (k > 0) k - 1 else k + 1
+                segs[into].sec += segs[k].sec
+                segs.removeAt(k)
+                k = 0
+            } else k++
+        }
+        val merged = ArrayList<Seg>()
+        for (g in segs) {
+            val prev = merged.lastOrNull()
+            if (prev != null && prev.speed == g.speed && prev.incline == g.incline) prev.sec += g.sec else merged += Seg(g.speed, g.incline, g.sec)
+        }
+        return merged.mapIndexed { n, g -> WorkoutStep(g.sec, g.speed, g.incline, "Palier ${n + 1}") }
+    }
+
     /** Calories vues par le tapis depuis le départ de la séance ; le tapis remet parfois son compteur à zéro au Start. */
     private fun deviceKcal(): Int? {
         val now = ftms.metrics.value.energyKcal ?: return null
@@ -382,6 +415,7 @@ class WorkoutEngine(
             scheduleId = scheduleId, completed = completed,
             activeKcal = kcalAcc.toInt(), steps = stepsAcc.toInt(), samples = samples.toList(),
             zoneSeconds = zoneSeconds.toList(), deviceKcal = deviceKcal(),
+            trackSteps = if (u.isUnlimited) trackToSteps() else emptyList(),
         )
         _ui.update { it.copy(state = WorkoutState.Finished, summary = summary, speedKmh = 0.0, countdownSec = 0) }
         scope.launch {

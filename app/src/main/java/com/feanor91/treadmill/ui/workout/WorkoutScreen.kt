@@ -47,7 +47,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.feanor91.treadmill.data.PlanEntity
+import com.feanor91.treadmill.data.toEntity
 import com.feanor91.treadmill.domain.WorkoutState
+import kotlinx.coroutines.launch
 import com.feanor91.treadmill.ui.components.ProfileChart
 import com.feanor91.treadmill.ui.components.appContainer
 import com.feanor91.treadmill.ui.formatClock
@@ -65,6 +68,7 @@ fun WorkoutScreen() {
     val container = appContainer()
     val exportStatus by container.exportStatus.collectAsState()
     var calibrated by remember { mutableStateOf(false) }
+    var savedAsPlan by remember(ui.summary?.startedAt) { mutableStateOf(false) }
 
     KeepScreenOn()
     // Arrêt d'urgence : retour, ou toucher n'importe où hors des boutons (qui consomment leurs propres appuis).
@@ -228,6 +232,20 @@ fun WorkoutScreen() {
                     }
                 }
                 exportStatus?.let { Text("\n$it", fontWeight = FontWeight.Medium) }
+                if (s.trackSteps.isNotEmpty()) {
+                    TextButton({
+                        container.scope.launch {
+                            val stamp = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.FRANCE).format(java.util.Date(s.startedAt))
+                            container.repository.savePlan(
+                                PlanEntity(name = "Course libre $stamp", description = "Enregistrée depuis une course libre"),
+                                s.trackSteps.mapIndexed { i, st -> st.toEntity(0, i) },
+                            )
+                        }
+                        savedAsPlan = true
+                    }, enabled = !savedAsPlan) {
+                        Text(if (savedAsPlan) "Enregistrée dans Plans" else "Enregistrer comme séance")
+                    }
+                }
                 }
             },
             confirmButton = { TextButton(engine::dismiss) { Text("OK") } },

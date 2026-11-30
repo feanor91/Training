@@ -71,6 +71,8 @@ data class SessionSummary(
     val zoneSeconds: List<Int> = List(6) { 0 },
     /** Calories affichées par le tapis (FTMS) pendant la séance, si elles sont fournies. */
     val deviceKcal: Int? = null,
+    /** Course libre : allure réellement suivie, résumée en paliers pour l'enregistrer comme séance. */
+    val trackSteps: List<WorkoutStep> = emptyList(),
 )
 
 data class Sample(val timeMs: Long, val heartRate: Int?, val speedKmh: Double)
