@@ -23,6 +23,7 @@ import com.feanor91.treadmill.widget.TodayWidgetProvider
 import com.feanor91.treadmill.wear.WearBridge
 import com.feanor91.treadmill.data.TrainingRepository
 import com.feanor91.treadmill.domain.WorkoutEngine
+import com.feanor91.treadmill.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +44,8 @@ class AppContainer(private val app: Application) {
 
     val ftms = FtmsClient(app, scope)
     val heartRate = HeartRateClient(app)
+
+    val updater = Updater(app, scope)
 
     val profileStore = ProfileStore(app)
     val deviceStore = DeviceStore(app)
@@ -165,6 +168,7 @@ class AppContainer(private val app: Application) {
         tryReconnect()
         scope.launch { runCatching { refreshWidget() } }
         scope.launch { runCatching { reminders.reschedule() } }
+        updater.check(silent = true)
         val prefs = app.getSharedPreferences("app", Context.MODE_PRIVATE)
         if (prefs.getInt("seedVersion", 0) < SEED_VERSION) {
             scope.launch {

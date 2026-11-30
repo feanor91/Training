@@ -228,6 +228,8 @@ fun SettingsScreen(onOpenHealth: () -> Unit) {
                     }
                 }
             }
+            item { SectionTitle("Mise à jour") }
+            item { com.feanor91.treadmill.ui.components.UpdateCard(full = true) }
             item { SectionTitle("À propos") }
             item { Text("Treadmill FTMS · version $version", style = MaterialTheme.typography.bodySmall) }
         }

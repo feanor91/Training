@@ -84,6 +84,7 @@ fun HomeScreen(onOpenSettings: () -> Unit) {
                     )
                 }
             }
+            item { com.feanor91.treadmill.ui.components.UpdateCard(full = false) }
             item {
                 HeroCard(
                     session = hero,
